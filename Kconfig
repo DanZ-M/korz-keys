@@ -43,6 +43,8 @@ config KORZ_HOLD_TAP
 	bool "korz hold-tap: ZMK's hold-tap with its own list, so one can sit inside another"
 	default y
 	depends on DT_HAS_KORZ_BEHAVIOR_HOLD_TAP_ENABLED
+	# like ZMK's own hold-tap: the halves of a split that are not the central have no key events
+	depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
 	help
 	  Used when the keymap sets compatible = "korz,behavior-hold-tap" on a hold-tap that is
 	  placed inside the tap binding of another hold-tap (same key position).
@@ -58,3 +60,37 @@ config KORZ_HOLD_TAP_MAX_CAPTURED_EVENTS
 	default 40
 
 endif # KORZ_HOLD_TAP
+
+config KORZ_MACRO
+	bool "korz macro: macros with &macro_beat stops and an abort key"
+	default y
+	depends on DT_HAS_KORZ_BEHAVIOR_MACRO_ENABLED
+	depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+	help
+	  Used for the macros whose keymap node has compatible = "korz,behavior-macro".
+
+if KORZ_MACRO
+
+config KORZ_MACRO_BEAT_POSITION
+	int "Key position of the beat key (-1 = none)"
+	default 37
+	range -1 255
+	help
+	  Pressed while a korz macro waits at a &macro_beat, it releases the next part.
+	  While a macro is running toward a stop, one early beat is kept for it.
+	  The key is swallowed only in those cases; otherwise it types normally.
+
+config KORZ_MACRO_ABORT_POSITION
+	int "Key position of the abort key (-1 = none)"
+	default 0
+	range -1 255
+	help
+	  Pressed while a korz macro runs or waits, it stops the macro and lets go of the keys
+	  it still holds. Swallowed only in that case.
+
+config KORZ_MACRO_SLOTS
+	int "Korz macros running at the same time"
+	default 4
+	range 1 16
+
+endif # KORZ_MACRO

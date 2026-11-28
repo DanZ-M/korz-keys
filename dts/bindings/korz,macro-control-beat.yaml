@@ -1,0 +1,5 @@
+description: Macro stop: wait here for the beat key
+
+compatible: "korz,macro-control-beat"
+
+include: zero_param.yaml

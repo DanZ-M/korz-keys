@@ -1,0 +1,7 @@
+# Macro as ZMK's (same bindings: macro_tap, macro_press, macro_wait_time ...) plus
+# &macro_beat stops and an abort key. See README.
+description: Macro with beat stops and abort
+
+compatible: "korz,behavior-macro"
+
+include: [zero_param.yaml, macro_base.yaml]

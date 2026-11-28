@@ -1,0 +1,9 @@
+/* korz-keys: &macro_beat, a stop inside a korz macro that waits for the beat key */
+/ {
+    behaviors {
+        macro_beat: macro_beat {
+            compatible = "korz,macro-control-beat";
+            #binding-cells = <0>;
+        };
+    };
+};

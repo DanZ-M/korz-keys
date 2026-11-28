@@ -13,6 +13,26 @@ for the inner hold-tap: set `compatible = "korz,behavior-hold-tap";` on that nod
 Limits: `CONFIG_KORZ_HOLD_TAP_MAX_HELD` (10), `CONFIG_KORZ_HOLD_TAP_MAX_CAPTURED_EVENTS` (40).
 After a ZMK update, compare `src/behavior_korz_hold_tap.c` with ZMK's `behavior_hold_tap.c`.
 
+## korz macro: beat stops and abort
+
+`korz,behavior-macro` runs a macro step by step (same bindings and timing as ZMK's macro:
+`macro_tap`, `macro_press`, `macro_release`, `macro_wait_time`, `macro_tap_time`,
+`macro_pause_for_release`; zero-parameter macros only). Two additions:
+
+- `&macro_beat` (`#include <behaviors/macro_beat.dtsi>`): a stop. The wait time before it is a
+  minimum; then the macro waits until you press the beat key (`CONFIG_KORZ_MACRO_BEAT_POSITION`,
+  default 37). A beat given early is kept for the next stop. The keyboard types normally while the
+  macro waits; only the beat key is swallowed, and only while a korz macro is running or waiting.
+- Abort: the key at `CONFIG_KORZ_MACRO_ABORT_POSITION` (default 0, Escape) stops every running
+  korz macro and releases the keys it still holds.
+
+```
+pnt2: pnt2 { compatible = "korz,behavior-macro"; #binding-cells = <0>;
+             bindings = <&macro_tap &kp LC(C)>, <&macro_beat>, <&macro_tap &kp ENTER>; };
+```
+
+Macros that keep `zmk,behavior-macro` run as before (no beat, no abort).
+
 ## v0.1.2: caps word with stop keys
 
 v0.1: broke the peripheral half builds. v0.1.1: letters were not capitalised (the listener ran after
