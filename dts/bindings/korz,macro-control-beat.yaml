@@ -1,4 +1,4 @@
-description: Macro stop: wait here for the beat key
+description: Macro stop, waits here for the beat key
 
 compatible: "korz,macro-control-beat"
 
