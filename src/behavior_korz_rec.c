@@ -22,16 +22,20 @@
 #include <string.h>
 #include <zephyr/device.h>
 #include <zephyr/kernel.h>
+#include <zephyr/init.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/logging/log.h>
 #include <drivers/behavior.h>
 #include <zmk/behavior.h>
 #include <zmk/keymap.h>
+#include <korz/rec.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/keycode_state_changed.h>
 #include <zmk/events/position_state_changed.h>
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
+
+ZMK_EVENT_IMPL(korz_rec_changed);
 
 #if DT_HAS_COMPAT_STATUS_OKAY(korz_behavior_rec) || DT_HAS_COMPAT_STATUS_OKAY(korz_behavior_rec_slot)
 
@@ -62,6 +66,56 @@ static uint16_t held[MAX_HELD]; /* (page << 10) | usage id of keys pressed and n
 static uint8_t nheld;
 
 static K_MUTEX_DEFINE(lock);
+
+/* ------------------------------------------------------------------ state for lights */
+
+static void notify_fn(struct k_work *work) {
+    ARG_UNUSED(work);
+    struct korz_rec_changed ev = {.mode = KORZ_REC_MODE_IDLE, .sel = -1, .full = 0};
+
+    k_mutex_lock(&lock, K_FOREVER);
+    switch (state) {
+    case ST_ARMED:
+        ev.mode = KORZ_REC_MODE_REC_ARMED;
+        break;
+    case ST_RECORDING:
+        ev.mode = KORZ_REC_MODE_RECORDING;
+        ev.sel = sel;
+        break;
+    case ST_DEL:
+        ev.mode = KORZ_REC_MODE_DEL_ARMED;
+        break;
+    case ST_COPY:
+        ev.mode = KORZ_REC_MODE_COPY_ARMED;
+        break;
+    case ST_PASTE:
+        ev.mode = KORZ_REC_MODE_PASTE_ARMED;
+        ev.sel = clip;
+        break;
+    default:
+        break;
+    }
+    for (int i = 0; i < SLOTS; i++) {
+        if (slot_len[i] > 0) {
+            ev.full |= BIT(i);
+        }
+    }
+    k_mutex_unlock(&lock);
+    raise_korz_rec_changed(ev);
+}
+
+static K_WORK_DELAYABLE_DEFINE(notify_work, notify_fn);
+
+static void notify(void) {
+    k_work_reschedule(&notify_work, K_MSEC(2));
+}
+
+static int notify_boot(void) {
+    k_work_reschedule(&notify_work, K_SECONDS(4)); /* flash slots are known by then */
+    return 0;
+}
+
+SYS_INIT(notify_boot, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
 
 /* ------------------------------------------------------------------ event format */
 
@@ -227,6 +281,7 @@ static void save_fn(struct k_work *work) {
         LOG_INF("korz-rec: saved slot %d, %d events", sel, count);
     }
     state = ST_IDLE;
+    notify();
     k_mutex_unlock(&lock);
 }
 
@@ -271,6 +326,7 @@ static void op_fn(struct k_work *work) {
         }
     }
     state = ST_IDLE;
+    notify();
     k_mutex_unlock(&lock);
 }
 
@@ -530,6 +586,7 @@ static int rec_pos_listener(const zmk_event_t *eh) {
         abort_swallowed_pos[idx] = true;
         ret = ZMK_EV_EVENT_HANDLED;
     }
+    notify();
     k_mutex_unlock(&lock);
     return ret;
 }
@@ -572,6 +629,7 @@ static int rec_pressed(struct zmk_behavior_binding *binding,
         do_paste();
         break;
     }
+    notify();
     k_mutex_unlock(&lock);
     return ZMK_BEHAVIOR_OPAQUE;
 }
@@ -590,6 +648,7 @@ static int slot_pressed(struct zmk_behavior_binding *binding,
                         struct zmk_behavior_binding_event event) {
     k_mutex_lock(&lock, K_FOREVER);
     do_slot((int)binding->param1);
+    notify();
     k_mutex_unlock(&lock);
     return ZMK_BEHAVIOR_OPAQUE;
 }

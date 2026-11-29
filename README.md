@@ -103,3 +103,6 @@ slot into that one. `&mabort` cancels any of them.
 Recording flow: when a slot key starts a recording the keyboard returns to `KORZ_REC_BASE_LAYER` (0).
 While recording / armed, `KORZ_REC_ABORT_POSITION` aborts and is not typed; `KORZ_REC_SAVE_POSITION`
 (-1 = off) saves while recording and is not typed. Outside those states both keys type normally.
+
+Lights and displays: the recorder raises `korz_rec_changed` (mode, selected slot, full-slot bits,
+see `include/korz/rec.h`); keyfx (`KEYFX_MACRO_LIGHTS`) turns it into key lights.

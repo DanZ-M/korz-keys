@@ -1,3 +1,5 @@
+zephyr_include_directories(include)
+
 # Added to the app target (not to a module library): for caps word the listener has to come
 # before ZMK's HID listener, and that order is the link order of the object files.
 if(CONFIG_KORZ_CAPS_WORD)
