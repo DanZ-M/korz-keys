@@ -451,7 +451,7 @@ static void do_slot(int slot) {
         overflow = false;
         state = ST_RECORDING;
         LOG_INF("korz-rec: recording into slot %d", slot);
-        zmk_keymap_layer_to(CONFIG_KORZ_REC_BASE_LAYER);
+        zmk_keymap_layer_to(CONFIG_KORZ_REC_BASE_LAYER, true);
     } else if (state == ST_DEL) {
         if (slot_len[slot] == 0) {
             LOG_INF("korz-rec: slot %d is empty", slot);
