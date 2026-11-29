@@ -8,4 +8,4 @@ properties:
   op:
     type: int
     required: true
-    description: 0 = record key, 1 = save key, 2 = abort key
+    description: 0 record, 1 save, 2 abort, 3 delete, 4 delete all, 5 copy, 6 paste

@@ -95,3 +95,7 @@ Records the keys the computer receives (with timing) and plays them back. Dongle
 * Memory: 4 bytes per event, one shared RAM buffer (`CONFIG_KORZ_REC_MAX_EVENTS`, default 192 = 768 B),
   only the used bytes are stored in flash. Gaps are capped at `CONFIG_KORZ_REC_MAX_GAP_S` (120 s).
 * Log lines start with `korz-rec:`.
+
+Management keys: `&mdel` (then a memory key) deletes one slot, `&mdelall` deletes all,
+`&mcopy` (then a memory key) remembers a slot, `&mpaste` (then a memory key) writes the remembered
+slot into that one. `&mabort` cancels any of them.

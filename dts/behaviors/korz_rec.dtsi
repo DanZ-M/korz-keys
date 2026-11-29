@@ -1,4 +1,4 @@
-/* korz-keys: macro recorder keys: &mrec &msave &mabort and &mk <slot 0..8> */
+/* korz-keys: macro recorder keys: &mrec &msave &mabort &mdel &mdelall &mcopy &mpaste and &mk <slot 0..8> */
 / {
     behaviors {
         mrec: mrec {
@@ -18,6 +18,30 @@
             #binding-cells = <0>;
             op = <2>;
             display-name = "Macro abort";
+        };
+        mdel: mdel {
+            compatible = "korz,behavior-rec";
+            #binding-cells = <0>;
+            op = <3>;
+            display-name = "Macro delete";
+        };
+        mdelall: mdelall {
+            compatible = "korz,behavior-rec";
+            #binding-cells = <0>;
+            op = <4>;
+            display-name = "Macro delete all";
+        };
+        mcopy: mcopy {
+            compatible = "korz,behavior-rec";
+            #binding-cells = <0>;
+            op = <5>;
+            display-name = "Macro copy";
+        };
+        mpaste: mpaste {
+            compatible = "korz,behavior-rec";
+            #binding-cells = <0>;
+            op = <6>;
+            display-name = "Macro paste";
         };
         mk: mk {
             compatible = "korz,behavior-rec-slot";

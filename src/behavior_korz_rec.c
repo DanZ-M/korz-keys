@@ -41,13 +41,17 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #define PAGE_KEYBOARD 0x07
 #define PAGE_CONSUMER 0x0C
 
-enum rec_state { ST_IDLE, ST_ARMED, ST_RECORDING, ST_SAVING, ST_LOADING, ST_PLAYING };
+enum rec_state { ST_IDLE, ST_ARMED, ST_RECORDING, ST_SAVING, ST_LOADING, ST_PLAYING,
+                 ST_DEL, ST_COPY, ST_PASTE, ST_BUSY };
 
 static enum rec_state state;
 static uint32_t buf[MAXEV];
 static uint16_t count;       /* events in buf */
 static uint16_t play_idx;
-static int8_t sel = -1;      /* slot being recorded / played */
+static int8_t sel = -1;
+static int8_t clip = -1;     /* slot chosen with copy, -1 = none */
+static int8_t op_a, op_b;    /* pending flash operation: 0 delete(a) 1 delete all 2 paste a->b */
+static uint8_t op_kind;      /* slot being recorded / played */
 static uint16_t slot_len[SLOTS];
 static int64_t last_ts;
 static bool have_ts;
@@ -228,6 +232,50 @@ static void save_fn(struct k_work *work) {
 
 static K_WORK_DEFINE(save_work, save_fn);
 
+static void op_fn(struct k_work *work) {
+    ARG_UNUSED(work);
+    char name[16];
+
+    k_mutex_lock(&lock, K_FOREVER);
+    if (op_kind == 0 || op_kind == 1) {
+        for (int i = 0; i < SLOTS; i++) {
+            if ((op_kind == 1 || i == op_a) && slot_len[i] > 0) {
+                slot_name(name, i);
+                int ret = settings_delete(name);
+                if (ret < 0) {
+                    LOG_ERR("korz-rec: deleting slot %d failed (%d)", i, ret);
+                } else {
+                    slot_len[i] = 0;
+                    if (clip == i) {
+                        clip = -1;
+                    }
+                    LOG_INF("korz-rec: deleted slot %d", i);
+                }
+            }
+        }
+    } else {
+        int want = op_a;
+        count = 0;
+        settings_load_subtree_direct("korz_rec", load_cb, &want);
+        if (count == 0) {
+            LOG_WRN("korz-rec: slot %d could not be read", op_a);
+        } else {
+            slot_name(name, op_b);
+            int ret = settings_save_one(name, buf, (size_t)count * 4);
+            if (ret < 0) {
+                LOG_ERR("korz-rec: pasting into slot %d failed (%d)", op_b, ret);
+            } else {
+                slot_len[op_b] = count;
+                LOG_INF("korz-rec: copied slot %d to slot %d, %d events", op_a, op_b, count);
+            }
+        }
+    }
+    state = ST_IDLE;
+    k_mutex_unlock(&lock);
+}
+
+static K_WORK_DEFINE(op_work, op_fn);
+
 /* ------------------------------------------------------------------ playing */
 
 static void play_fn(struct k_work *work);
@@ -306,6 +354,49 @@ static void play_fn(struct k_work *work) {
 
 /* ------------------------------------------------------------------ key actions */
 
+static void do_del(void) {
+    if (state == ST_IDLE) {
+        state = ST_DEL;
+        LOG_INF("korz-rec: delete armed, choose a memory key");
+    } else if (state == ST_DEL) {
+        state = ST_IDLE;
+        LOG_INF("korz-rec: cancelled");
+    }
+}
+
+static void do_delall(void) {
+    if (state != ST_IDLE) {
+        return;
+    }
+    op_kind = 1;
+    state = ST_BUSY;
+    k_work_submit(&op_work);
+}
+
+static void do_copy(void) {
+    if (state == ST_IDLE) {
+        state = ST_COPY;
+        LOG_INF("korz-rec: copy armed, choose the source slot");
+    } else if (state == ST_COPY) {
+        state = ST_IDLE;
+        LOG_INF("korz-rec: cancelled");
+    }
+}
+
+static void do_paste(void) {
+    if (state == ST_IDLE) {
+        if (clip < 0) {
+            LOG_INF("korz-rec: nothing copied");
+            return;
+        }
+        state = ST_PASTE;
+        LOG_INF("korz-rec: paste armed, choose the target slot");
+    } else if (state == ST_PASTE) {
+        state = ST_IDLE;
+        LOG_INF("korz-rec: cancelled");
+    }
+}
+
 static void do_rec(void) {
     if (state == ST_IDLE) {
         state = ST_ARMED;
@@ -338,7 +429,8 @@ static void do_save(void) {
 }
 
 static void do_abort(void) {
-    if (state == ST_RECORDING || state == ST_ARMED) {
+    if (state == ST_RECORDING || state == ST_ARMED || state == ST_DEL || state == ST_COPY ||
+        state == ST_PASTE) {
         state = ST_IDLE;
         LOG_INF("korz-rec: aborted");
     } else if (state == ST_PLAYING || state == ST_LOADING) {
@@ -359,6 +451,34 @@ static void do_slot(int slot) {
         overflow = false;
         state = ST_RECORDING;
         LOG_INF("korz-rec: recording into slot %d", slot);
+    } else if (state == ST_DEL) {
+        if (slot_len[slot] == 0) {
+            LOG_INF("korz-rec: slot %d is empty", slot);
+            state = ST_IDLE;
+            return;
+        }
+        op_kind = 0;
+        op_a = slot;
+        state = ST_BUSY;
+        k_work_submit(&op_work);
+    } else if (state == ST_COPY) {
+        if (slot_len[slot] == 0) {
+            LOG_INF("korz-rec: slot %d is empty", slot);
+        } else {
+            clip = slot;
+            LOG_INF("korz-rec: copied slot %d, choose paste and a target", slot);
+        }
+        state = ST_IDLE;
+    } else if (state == ST_PASTE) {
+        if (slot == clip) {
+            state = ST_IDLE;
+            return;
+        }
+        op_kind = 2;
+        op_a = clip;
+        op_b = slot;
+        state = ST_BUSY;
+        k_work_submit(&op_work);
     } else if (state == ST_IDLE) {
         if (slot_len[slot] == 0) {
             LOG_INF("korz-rec: slot %d is empty", slot);
@@ -422,6 +542,18 @@ static int rec_pressed(struct zmk_behavior_binding *binding,
         break;
     case 2:
         do_abort();
+        break;
+    case 3:
+        do_del();
+        break;
+    case 4:
+        do_delall();
+        break;
+    case 5:
+        do_copy();
+        break;
+    case 6:
+        do_paste();
         break;
     }
     k_mutex_unlock(&lock);
