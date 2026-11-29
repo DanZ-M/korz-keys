@@ -1,0 +1,28 @@
+/* korz-keys: macro recorder keys: &mrec &msave &mabort and &mk <slot 0..8> */
+/ {
+    behaviors {
+        mrec: mrec {
+            compatible = "korz,behavior-rec";
+            #binding-cells = <0>;
+            op = <0>;
+            display-name = "Macro record";
+        };
+        msave: msave {
+            compatible = "korz,behavior-rec";
+            #binding-cells = <0>;
+            op = <1>;
+            display-name = "Macro save";
+        };
+        mabort: mabort {
+            compatible = "korz,behavior-rec";
+            #binding-cells = <0>;
+            op = <2>;
+            display-name = "Macro abort";
+        };
+        mk: mk {
+            compatible = "korz,behavior-rec-slot";
+            #binding-cells = <1>;
+            display-name = "Macro memory";
+        };
+    };
+};

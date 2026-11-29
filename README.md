@@ -84,3 +84,14 @@ CONFIG_KORZ_LAYER_TIMEOUT=y
 # layers that never time out, bit = layer number (QWERTY 0, NUMB 1, MOUSE 2, FUNC 3, a design layer 4 = 0x10)
 # CONFIG_KORZ_LAYER_TIMEOUT_KEEP_MASK=0x10
 ```
+
+## korz recorder: 9 memory slots
+
+Records the keys the computer receives (with timing) and plays them back. Dongle only.
+
+* `&mrec` arm (again = cancel). `&mk N` (N 0-8) armed: record into slot N, idle: play slot N.
+* `&msave` finish and write to flash. `&mabort` discard / stop playing. The abort position
+  (`CONFIG_KORZ_REC_ABORT_POSITION`, default 0) also stops a playing slot.
+* Memory: 4 bytes per event, one shared RAM buffer (`CONFIG_KORZ_REC_MAX_EVENTS`, default 192 = 768 B),
+  only the used bytes are stored in flash. Gaps are capped at `CONFIG_KORZ_REC_MAX_GAP_S` (120 s).
+* Log lines start with `korz-rec:`.

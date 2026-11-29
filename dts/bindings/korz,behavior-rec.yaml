@@ -1,0 +1,11 @@
+description: Macro recorder control (record, save, abort)
+
+compatible: "korz,behavior-rec"
+
+include: zero_param.yaml
+
+properties:
+  op:
+    type: int
+    required: true
+    description: 0 = record key, 1 = save key, 2 = abort key
