@@ -94,3 +94,44 @@ config KORZ_MACRO_SLOTS
 	range 1 16
 
 endif # KORZ_MACRO
+
+config KORZ_REC
+	bool "korz macro recorder: record typed keys with their timing, keep them in memory slots"
+	default y
+	depends on DT_HAS_KORZ_BEHAVIOR_REC_ENABLED || DT_HAS_KORZ_BEHAVIOR_REC_SLOT_ENABLED
+	depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+	select SETTINGS
+	help
+	  Keys: &mrec (arm), &mk <0..8> (choose the slot and start recording, or play a full slot),
+	  &msave (finish and write to flash), &mabort (discard / stop). Records what the computer
+	  receives (key presses and releases, 4 bytes each), not the mouse.
+
+if KORZ_REC
+
+config KORZ_REC_MAX_EVENTS
+	int "Most key events in one recording (press and release count each)"
+	default 192
+	range 16 1024
+	help
+	  RAM: 4 bytes per event, one shared buffer. Flash: only the used part of a slot.
+
+config KORZ_REC_MAX_GAP_S
+	int "Longest pause kept between two keys (seconds, longer pauses are cut)"
+	default 120
+	range 1 130
+
+config KORZ_REC_BASE_LAYER
+	int "Layer to return to when a recording starts"
+	default 0
+
+config KORZ_REC_SAVE_POSITION
+	int "Key position that saves while recording, -1 = none"
+	default -1
+	range -1 255
+
+config KORZ_REC_ABORT_POSITION
+	int "Key position that aborts recording, armed modes and playing (-1 = none)"
+	default 0
+	range -1 255
+
+endif # KORZ_REC

@@ -1,0 +1,5 @@
+description: Macro recorder memory key (parameter is the slot number, 0 to 8)
+
+compatible: "korz,behavior-rec-slot"
+
+include: one_param.yaml
