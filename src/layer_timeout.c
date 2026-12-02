@@ -21,7 +21,19 @@ void korz_caps_word_stop(void); /* behavior_korz_caps_word.c */
 #endif
 
 static struct k_work_delayable idle_work;
-static int keys_down;
+/* One bit per key position. Combos and hold-taps replay captured presses, so a plain counter
+ * sees some presses twice and never gets back to zero: a bit is set or cleared, never counted. */
+static uint32_t down_bits[8];
+
+static int keys_down_count(void)
+{
+	int n = 0;
+
+	for (int i = 0; i < ARRAY_SIZE(down_bits); i++) {
+		n += __builtin_popcount(down_bits[i]);
+	}
+	return n;
+}
 
 static void restart(void)
 {
@@ -30,8 +42,8 @@ static void restart(void)
 
 static void idle_fn(struct k_work *work)
 {
-	if (keys_down > 0) { /* something is held: not idle */
-		LOG_INF("korz-timeout: not idle, %d key(s) counted as held", keys_down);
+	if (keys_down_count() > 0) { /* something is held: not idle */
+		LOG_INF("korz-timeout: not idle, %d key(s) held", keys_down_count());
 		restart();
 		return;
 	}
@@ -61,13 +73,15 @@ static int on_position(const zmk_event_t *eh)
 	if (ev == NULL) {
 		LOG_INF("korz-timeout: restart by layer change");
 	} else {
-		LOG_INF("korz-timeout: restart by key %d %s (held now %d)", ev->position,
-			ev->state ? "down" : "up", keys_down + (ev->state ? 1 : -1));
-		if (ev->state) {
-			keys_down++;
-		} else if (keys_down > 0) {
-			keys_down--;
+		if (ev->position < 256) {
+			if (ev->state) {
+				down_bits[ev->position / 32] |= BIT(ev->position % 32);
+			} else {
+				down_bits[ev->position / 32] &= ~BIT(ev->position % 32);
+			}
 		}
+		LOG_INF("korz-timeout: restart by key %d %s (held now %d)", ev->position,
+			ev->state ? "down" : "up", keys_down_count());
 	}
 	restart();
 	return ZMK_EV_EVENT_BUBBLE;

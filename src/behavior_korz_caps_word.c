@@ -148,6 +148,12 @@ static void caps_word_enhance_usage(const struct behavior_caps_word_config *conf
         return;
     }
 
+    /* a shortcut (Ctrl+C, Ctrl+V, Win+V...) is not a word: do not turn it into Ctrl+Shift+C */
+    if ((ev->implicit_modifiers | ev->explicit_modifiers | zmk_hid_get_explicit_mods()) &
+        (MOD_LCTL | MOD_RCTL | MOD_LALT | MOD_LGUI | MOD_RGUI)) {
+        return;
+    }
+
     LOG_DBG("Enhancing usage 0x%02X with modifiers: 0x%02X", ev->keycode, config->mods);
     ev->implicit_modifiers |= config->mods;
 }
