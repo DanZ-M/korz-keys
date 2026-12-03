@@ -5,5 +5,12 @@
             compatible = "korz,macro-control-beat";
             #binding-cells = <0>;
         };
+
+        /* toggles the stops between "wait for the beat key" and "automatic" */
+        mbt: mbt {
+            compatible = "korz,behavior-macro-beat-mode";
+            #binding-cells = <0>;
+            display-name = "Macro beat mode";
+        };
     };
 };
