@@ -22,8 +22,11 @@
 #include <zmk/keymap.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/position_state_changed.h>
+#include <korz/macro.h>
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
+
+ZMK_EVENT_IMPL(korz_macro_changed);
 
 #if DT_HAS_COMPAT_STATUS_OKAY(DT_DRV_COMPAT)
 
@@ -105,6 +108,37 @@ struct run {
 
 static struct run runs[CONFIG_KORZ_MACRO_SLOTS];
 static K_MUTEX_DEFINE(lock);
+static bool beat_auto = IS_ENABLED(CONFIG_KORZ_MACRO_BEAT_AUTO_DEFAULT);
+
+/* state for lights: told to whoever listens, a moment after it changed */
+static void notify_fn(struct k_work *work) {
+    ARG_UNUSED(work);
+    struct korz_macro_changed ev = {.waiting = false, .automatic = beat_auto,
+                                    .beat_pos = CONFIG_KORZ_MACRO_BEAT_POSITION};
+
+    k_mutex_lock(&lock, K_FOREVER);
+    for (int i = 0; i < CONFIG_KORZ_MACRO_SLOTS; i++) {
+        if (runs[i].active && runs[i].at_beat) {
+            ev.waiting = true;
+        }
+    }
+    ev.automatic = beat_auto;
+    k_mutex_unlock(&lock);
+    raise_korz_macro_changed(ev);
+}
+
+static K_WORK_DELAYABLE_DEFINE(notify_work, notify_fn);
+
+static void notify(void) {
+    k_work_reschedule(&notify_work, K_MSEC(2));
+}
+
+static int notify_boot(void) {
+    k_work_reschedule(&notify_work, K_SECONDS(4));
+    return 0;
+}
+
+SYS_INIT(notify_boot, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
 
 static void track(struct run *r, const struct zmk_behavior_binding *b, bool pressed) {
     if (pressed) {
@@ -144,6 +178,7 @@ static void run_step(struct run *r) {
             LOG_DBG("korz-macro: done");
             r->active = false;
             r->at_beat = false;
+            notify();
             return;
         }
 
@@ -156,6 +191,10 @@ static void run_step(struct run *r) {
 
         if (IS_BEAT(b->behavior_dev)) {
             r->idx++;
+            if (beat_auto) {
+                LOG_DBG("korz-macro: automatic, no wait");
+                continue;
+            }
             if (r->pending_beats > 0) {
                 r->pending_beats--;
                 LOG_DBG("korz-macro: beat already given");
@@ -163,6 +202,7 @@ static void run_step(struct run *r) {
             }
             r->at_beat = true;
             LOG_INF("korz-macro: waiting for the beat");
+            notify();
             return;
         }
 
@@ -236,6 +276,7 @@ static void abort_all(void) {
         }
         LOG_INF("korz-macro: aborted");
     }
+    notify();
 }
 
 static void start_run(const struct macro_config *cfg, const struct trig_state *st,
@@ -380,6 +421,7 @@ static int korz_macro_ctl_listener(const zmk_event_t *eh) {
             waiting->at_beat = false;
             LOG_INF("korz-macro: beat");
             k_work_schedule(&waiting->work, K_NO_WAIT);
+            notify();
             beat_swallowed = true;
             ret = ZMK_EV_EVENT_HANDLED;
         } else if (coming != NULL) {
@@ -422,5 +464,41 @@ SYS_INIT(korz_macro_sys_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
                        &korz_macro_driver_api);
 
 DT_FOREACH_STATUS_OKAY(korz_behavior_macro, MACRO_INST)
+
+/* ---------------------------------------------------------------- beat mode key */
+
+static int beat_mode_pressed(struct zmk_behavior_binding *binding,
+                             struct zmk_behavior_binding_event event) {
+    k_mutex_lock(&lock, K_FOREVER);
+    beat_auto = !beat_auto;
+    LOG_INF("korz-macro: beat mode %s", beat_auto ? "automatic" : "wait for the beat key");
+    if (beat_auto) { /* let go of any macro that is waiting now */
+        for (int i = 0; i < CONFIG_KORZ_MACRO_SLOTS; i++) {
+            if (runs[i].active && runs[i].at_beat) {
+                runs[i].at_beat = false;
+                k_work_schedule(&runs[i].work, K_NO_WAIT);
+            }
+        }
+    }
+    notify();
+    k_mutex_unlock(&lock);
+    return ZMK_BEHAVIOR_OPAQUE;
+}
+
+static int beat_mode_released(struct zmk_behavior_binding *binding,
+                              struct zmk_behavior_binding_event event) {
+    return ZMK_BEHAVIOR_OPAQUE;
+}
+
+static const struct behavior_driver_api beat_mode_api = {
+    .binding_pressed = beat_mode_pressed,
+    .binding_released = beat_mode_released,
+};
+
+#define BEAT_MODE_INST(node)                                                                       \
+    BEHAVIOR_DT_DEFINE(node, NULL, NULL, NULL, NULL, POST_KERNEL,                                  \
+                       CONFIG_KERNEL_INIT_PRIORITY_DEFAULT, &beat_mode_api);
+
+DT_FOREACH_STATUS_OKAY(korz_behavior_macro_beat_mode, BEAT_MODE_INST)
 
 #endif /* DT_HAS_COMPAT_STATUS_OKAY(DT_DRV_COMPAT) */

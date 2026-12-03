@@ -32,6 +32,7 @@
 #include <zmk/event_manager.h>
 #include <zmk/events/keycode_state_changed.h>
 #include <zmk/events/position_state_changed.h>
+#include <zmk/events/layer_state_changed.h>
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
@@ -210,6 +211,8 @@ static void record_event(const struct zmk_keycode_state_changed *ev) {
         return; /* released a key that was pressed before the recording started */
     }
 
+    LOG_INF("korz-rec: %s page %d key 0x%x after %d ms", ev->state ? "down" : "up", page,
+            ev->keycode, (int)code_to_ms(tcode));
     buf[count++] = ev_make(ev->state, page, ev->keycode, mods, tcode);
     last_ts = ev->timestamp;
     have_ts = true;
@@ -466,6 +469,30 @@ static void do_rec(void) {
     }
 }
 
+/* Drop what was recorded at or after `from` (ms): the keys that only led back to the macro layer.
+ * Events are kept as time steps, so each one's time is worked out backwards from the last. */
+static void trim_tail(int64_t from) {
+    int64_t at = last_ts;
+    int dropped = 0;
+
+    while (count > 0 && at >= from) {
+        uint32_t e = buf[count - 1];
+        uint16_t key = ((uint16_t)EV_PAGE(e) << 10) | EV_ID(e);
+
+        if (EV_PRESSED(e)) {
+            held_remove(key);
+        } else {
+            held_add(key);
+        }
+        at -= code_to_ms(EV_TIME(e));
+        count--;
+        dropped++;
+    }
+    if (dropped > 0) {
+        LOG_INF("korz-rec: trimmed %d event(s) from the end", dropped);
+    }
+}
+
 static void do_save(void) {
     if (state != ST_RECORDING) {
         return;
@@ -480,6 +507,11 @@ static void do_save(void) {
         LOG_INF("korz-rec: nothing recorded");
         return;
     }
+    uint32_t span = 0;
+    for (int i = 1; i < count; i++) {
+        span += code_to_ms(EV_TIME(buf[i]));
+    }
+    LOG_INF("korz-rec: %d events, %u ms from the first key to the last", count, span);
     state = ST_SAVING;
     k_work_submit(&save_work);
 }
@@ -593,6 +625,32 @@ static int rec_pos_listener(const zmk_event_t *eh) {
 
 ZMK_LISTENER(korz_rec_pos, rec_pos_listener);
 ZMK_SUBSCRIPTION(korz_rec_pos, zmk_position_state_changed);
+
+/* ------------------------------------------------------------------ layer listener:
+ * coming back to the macro layer while recording ends and saves the recording; whatever was
+ * recorded from that moment on (the keys that led back) is not kept */
+
+#if CONFIG_KORZ_REC_SAVE_LAYER >= 0
+static int rec_layer_listener(const zmk_event_t *eh) {
+    const struct zmk_layer_state_changed *ev = as_zmk_layer_state_changed(eh);
+
+    if (ev == NULL || !ev->state || ev->layer != CONFIG_KORZ_REC_SAVE_LAYER) {
+        return ZMK_EV_EVENT_BUBBLE;
+    }
+    k_mutex_lock(&lock, K_FOREVER);
+    if (state == ST_RECORDING) {
+        LOG_INF("korz-rec: macro layer reached, saving");
+        trim_tail(ev->timestamp - CONFIG_KORZ_REC_TRIM_TAIL_MS);
+        do_save();
+        notify();
+    }
+    k_mutex_unlock(&lock);
+    return ZMK_EV_EVENT_BUBBLE;
+}
+
+ZMK_LISTENER(korz_rec_layer, rec_layer_listener);
+ZMK_SUBSCRIPTION(korz_rec_layer, zmk_layer_state_changed);
+#endif
 
 /* ------------------------------------------------------------------ behavior drivers */
 
