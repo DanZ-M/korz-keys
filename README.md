@@ -106,3 +106,12 @@ While recording / armed, `KORZ_REC_ABORT_POSITION` aborts and is not typed; `KOR
 
 Lights and displays: the recorder raises `korz_rec_changed` (mode, selected slot, full-slot bits,
 see `include/korz/rec.h`); keyfx (`KEYFX_MACRO_LIGHTS`) turns it into key lights.
+
+## Recorder: save on the macro layer / macro beat mode
+
+* `CONFIG_KORZ_REC_SAVE_LAYER=<layer>`: when that layer becomes active while recording, the
+  recording is saved and everything recorded from that moment (`CONFIG_KORZ_REC_TRIM_TAIL_MS`
+  earlier) is dropped. Time before the first key and after the last key is never stored.
+* `&mbt`: toggles the `&macro_beat` stops between waiting for the beat key and automatic.
+  `CONFIG_KORZ_MACRO_BEAT_AUTO_DEFAULT` sets the state after boot. The recorder and the macro
+  module report their state with `korz_rec_changed` / `korz_macro_changed` (see include/korz/).

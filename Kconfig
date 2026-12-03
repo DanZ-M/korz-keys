@@ -88,6 +88,12 @@ config KORZ_MACRO_ABORT_POSITION
 	  Pressed while a korz macro runs or waits, it stops the macro and lets go of the keys
 	  it still holds. Swallowed only in that case.
 
+config KORZ_MACRO_BEAT_AUTO_DEFAULT
+	bool "Beat stops do not wait after boot (automatic mode)"
+	default n
+	help
+	  The &mbt key toggles between waiting for the beat key and automatic.
+
 config KORZ_MACRO_SLOTS
 	int "Korz macros running at the same time"
 	default 4
@@ -119,6 +125,22 @@ config KORZ_REC_MAX_GAP_S
 	int "Longest pause kept between two keys (seconds, longer pauses are cut)"
 	default 120
 	range 1 130
+
+config KORZ_REC_SAVE_LAYER
+	int "Layer that ends and saves a recording when it becomes active (-1 = off)"
+	default -1
+	range -1 255
+	help
+	  Set it to your macro layer number: coming back to that layer while recording stops and
+	  saves the recording, so the time spent getting back is not part of it.
+
+config KORZ_REC_TRIM_TAIL_MS
+	int "Drop events recorded this many ms before that layer became active"
+	default 0
+	range 0 5000
+	help
+	  Events at or after the moment the layer became active are never kept. Raise this to also
+	  cut keys pressed just before it (for example the first key of a combo).
 
 config KORZ_REC_BASE_LAYER
 	int "Layer to return to when a recording starts"
