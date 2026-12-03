@@ -1,0 +1,5 @@
+description: Toggles the macro beat stops between waiting for the beat key and automatic
+
+compatible: "korz,behavior-macro-beat-mode"
+
+include: zero_param.yaml
